@@ -1,0 +1,195 @@
+<!--
+missing-coop POC (GitHub Pages friendly)
+
+Place this file in a GitHub repository (e.g. repo name: missing-coop)
+and enable GitHub Pages from the repository settings (serve from root or /docs).
+
+Usage example after publishing:
+https://<your-gh-username>.github.io/missing-coop/poc.html?target=https://presenzeonline.manpower.it/Site/Login.aspx
+
+Security & safety:
+- This POC DOES NOT auto-redirect. It reads the `target` query parameter, validates it,
+  and only opens the target when the human clicks the button. That avoids accidental
+  phishing/abuse while still demonstrating the concept.
+- Do NOT use this page to host live phishing content. Use it only to test presence/absence
+  of COOP headers and link-handling behavior.
+
+What the page does:
+- Reads `target` from query string or from the input box
+- Validates URL (http/https)
+- Shows parsed URL components
+- Checks an allowlist (edit the ALLOWLIST array in the script if you want to restrict)
+- Provides a button to open target in a new tab (noopener,noreferrer)
+- Shows a `curl` example to test for Cross-Origin-Opener-Policy header on the target
+
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>missing-coop — safe POC</title>
+  <style>
+    :root{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial}
+    body{margin:24px;background:#f7fafc;color:#0f172a}
+    .wrap{max-width:940px;margin:0 auto;background:white;padding:20px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,.08)}
+    h1{font-size:20px;margin:0 0 8px}
+    p.lead{margin:6px 0 16px;color:#334155}
+    pre{background:#0f172a;color:#e6eef8;padding:12px;border-radius:8px;overflow:auto}
+    .row{display:flex;gap:12px}
+    input[type=text]{flex:1;padding:10px;border-radius:8px;border:1px solid #e2e8f0}
+    button{padding:8px 12px;border-radius:8px;border:0;background:#0ea5a6;color:white;cursor:pointer}
+    .muted{color:#64748b;font-size:13px}
+    .good{color:#065f46}
+    .bad{color:#991b1b}
+    .meta{margin-top:12px;padding:12px;border-radius:8px;background:#f1f5f9;border:1px dashed #e2e8f0}
+    .small{font-size:13px}
+    label{font-weight:600}
+    .copy{background:#e2e8f0;border-radius:6px;padding:6px 8px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>missing-coop — safe, changeable POC</h1>
+    <p class="lead">This GitHub Pages-friendly POC reads <code>?target=</code> and shows a validated link. It <strong>does not</strong> auto-redirect. Use for safe testing and demonstrations of missing <code>Cross-Origin-Opener-Policy</code>.</p>
+
+    <div class="row">
+      <input id="targetInput" type="text" placeholder="https://example.com/path?x=1" aria-label="target url">
+      <button id="validateBtn">Validate</button>
+    </div>
+    <div class="meta" id="status">No target provided yet. Add <code>?target=https://example.com</code> to the URL or paste a target above and click Validate.</div>
+
+    <div style="margin-top:12px">
+      <label>Open options</label>
+      <div id="actions" class="small" style="margin-top:8px"></div>
+    </div>
+
+    <div style="margin-top:14px">
+      <label>Allowlist (editable in script)</label>
+      <div class="small muted">This POC includes an allowlist to demonstrate safer flows; edit the ALLOWLIST array in the JS to restrict which hosts show the "Proceed" button.</div>
+    </div>
+
+    <section style="margin-top:16px">
+      <h3 style="margin:0 0 8px">How to check COOP for the target</h3>
+      <div class="small muted">Run this command (replace <code>TARGET_URL</code>) to inspect response headers from the target and see whether <code>Cross-Origin-Opener-Policy</code> is present:</div>
+      <pre id="curlExample">curl -I -L "TARGET_URL"</pre>
+      <div class="small" style="margin-top:8px">Look for a header like <code>Cross-Origin-Opener-Policy: same-origin</code>. If it is missing, the target is not setting COOP and may be vulnerable to some tab/opener-based attacks (depends on other controls).</div>
+    </section>
+
+    <section style="margin-top:16px">
+      <h3 style="margin:0 0 8px">Notes</h3>
+      <ul class="small muted">
+        <li>This POC is intentionally non-malicious: it requires an explicit click to open the target and sets <code>rel="noopener noreferrer"</code> on the link.</li>
+        <li>GitHub Pages serves static files — you cannot demonstrate server-side headers from this page for arbitrary third-party hosts. Use <code>curl</code> or an HTTP inspector against the target host to verify COOP headers.</li>
+      </ul>
+    </section>
+  </div>
+
+  <script>
+    // Configure allowlist hosts here (edit before publishing if needed)
+    const ALLOWLIST = [
+      'presenzeonline.manpower.it',
+      'example.com',
+      'localhost',
+      '127.0.0.1'
+    ];
+
+    function isValidHttpUrl(s) {
+      try { const u = new URL(s); return u.protocol === 'http:' || u.protocol === 'https:'; } catch(e) { return false; }
+    }
+
+    function parseQueryParam(name){
+      const params = new URLSearchParams(window.location.search);
+      return params.get(name);
+    }
+
+    function setStatus(html){
+      document.getElementById('status').innerHTML = html;
+    }
+
+    function render(target){
+      const actions = document.getElementById('actions');
+      actions.innerHTML = '';
+
+      if (!target){
+        setStatus('No <code>target</code> param. Provide one in the URL (example: <code>?target=https://example.com</code>) or paste and click Validate.');
+        return;
+      }
+
+      if (!isValidHttpUrl(target)){
+        setStatus(`<span class=\"bad\">Invalid URL format:</span> ${escapeHtml(target)} `);
+        return;
+      }
+
+      const u = new URL(target);
+      const hostAllowed = ALLOWLIST.includes(u.host);
+
+      setStatus(`Detected URL: <strong>${escapeHtml(u.href)}</strong> <div class=\"small muted\">Host: ${escapeHtml(u.host)} | Path: ${escapeHtml(u.pathname + u.search)}</div>`);
+
+      // Provide a safe open link
+      const safeLink = document.createElement('a');
+      safeLink.href = u.href;
+      safeLink.target = '_blank';
+      safeLink.rel = 'noopener noreferrer';
+      safeLink.textContent = 'Open target (safe — opens in new tab)';
+      safeLink.style.display = 'inline-block';
+      safeLink.style.marginRight = '8px';
+
+      actions.appendChild(safeLink);
+
+      // If host is allowlisted, show a prominent Proceed button
+      if (hostAllowed){
+        const btn = document.createElement('button');
+        btn.textContent = 'Proceed (allowlisted host)';
+        btn.onclick = () => window.open(u.href, '_blank', 'noopener,noreferrer');
+        btn.style.marginLeft = '6px';
+        actions.appendChild(btn);
+      } else {
+        const note = document.createElement('span');
+        note.className = 'muted small';
+        note.textContent = 'Host not in allowlist. Use the safe link above to open.';
+        note.style.display = 'block';
+        note.style.marginTop = '8px';
+        actions.appendChild(note);
+
+        // show a clickable manual open anchor for testers who explicitly want to open
+        const openAnyway = document.createElement('a');
+        openAnyway.href = u.href;
+        openAnyway.target = '_blank';
+        openAnyway.rel = 'noopener noreferrer';
+        openAnyway.textContent = 'Open anyway (manual click)';
+        openAnyway.style.display = 'inline-block';
+        openAnyway.style.marginTop = '8px';
+        actions.appendChild(openAnyway);
+      }
+
+      // populate curl example with the real target
+      const curlBox = document.getElementById('curlExample');
+      curlBox.textContent = `curl -I -L "${u.href}"`;
+    }
+
+    function escapeHtml(s){
+      return String(s).replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[c]);
+    }
+
+    // initialize from query param
+    const initial = parseQueryParam('target');
+    const input = document.getElementById('targetInput');
+    input.value = initial || '';
+    render(initial);
+
+    document.getElementById('validateBtn').addEventListener('click', () => {
+      const v = input.value.trim();
+      // if user added a bare host like example.com, prefix https:// for convenience
+      let candidate = v;
+      if (candidate && /^[^:\/]+(\.[^:\/]+)+/.test(candidate) && !/^https?:\/\//i.test(candidate)){
+        candidate = 'https://' + candidate;
+      }
+      render(candidate);
+      // update URL without reload so user can bookmark
+      try{ const url = new URL(window.location); url.searchParams.set('target', candidate); history.replaceState({}, '', url); } catch(e){}
+    });
+  </script>
+</body>
+</html>
